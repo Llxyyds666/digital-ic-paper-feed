@@ -103,10 +103,10 @@ def test_model_environment_override_keeps_user_default_when_unset(tmp_path, monk
 
 
 @pytest.mark.parametrize("code,raw,attempts", [
-    ("json_syntax", "{broken", 9),
-    ("json_duplicate_key", '{"decisions":[],"decisions":[]}', 9),
-    ("api_envelope", None, 9),
-    ("response_envelope", "42", 9),
+    ("json_syntax", "{broken", 3),
+    ("json_duplicate_key", '{"decisions":[],"decisions":[]}', 3),
+    ("api_envelope", None, 3),
+    ("response_envelope", "42", 3),
     ("response_envelope", '{"wrong":[]}', 3),
     ("decision_fields", {"extra": True}, 3),
     ("decision_types", {"relevant": "true"}, 3),
@@ -181,6 +181,41 @@ def test_invalid_response_recovers_with_valid_retry_and_preserves_usage(first):
     assert screen_batch([record], client, config(), counter)[0].key == record_key(record)
     assert counter.used == 2
     assert client.total_tokens == 100
+
+
+def test_transport_json_and_schema_share_one_batch_limit_but_not_the_next_batch():
+    record = paper()
+    malformed = response({})
+    malformed["choices"][0]["message"]["content"] = "{broken"
+    valid = response({"decisions": [decision(record)]})
+    replies = iter([malformed, response({"decisions": []}), HTTPError(
+        "https://example.invalid", 503, "busy", None, None), valid])
+    def transport(*_):
+        reply = next(replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    counter = RequestCounter()
+    client = DeepSeekClient("fixture", config(), transport=transport, wait=lambda _: None)
+    with pytest.raises(RuntimeError, match="status=503"):
+        screen_batch([record], client, config(), counter)
+    assert counter.used == 3 and client.total_tokens == 100
+    assert screen_batch([record], client, config(), counter)[0].key == record_key(record)
+    assert counter.used == 4 and client.total_tokens == 150
+
+
+def test_screening_preserves_smaller_caller_budget_and_last_diagnostic():
+    record = paper()
+    malformed = response({})
+    malformed["choices"][0]["message"]["content"] = "{broken"
+    replies = iter([malformed, response({"decisions": []}), response({"decisions": [decision(record)]})])
+    counter = ai.RequestBudget(2)
+    client = DeepSeekClient("fixture", config(), transport=lambda *_: next(replies), wait=lambda _: None)
+    with pytest.raises(ai.InvalidModelResponse) as error:
+        screen_batch([record], client, config(), counter)
+    assert error.value.code == "missing_key"
+    assert counter.used == 2 and counter.remaining == 0 and client.total_tokens == 100
 
 
 def test_public_diagnostic_rejects_unknown_dynamic_code():

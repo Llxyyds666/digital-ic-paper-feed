@@ -68,24 +68,28 @@ class _RequestBudgetExhausted(RuntimeError):
 
 
 class RequestBudget(RequestCounter):
-    """A bounded counter retained for isolated tests and explicit callers."""
+    """A bounded counter that can also charge each attempt to a caller."""
 
-    def __init__(self, maximum: int):
+    def __init__(self, maximum: int, *, parent: RequestCounter | None = None):
         if type(maximum) is not int or maximum <= 0:
             raise ValueError("maximum must be a positive integer")
         super().__init__()
         self._maximum = maximum
+        self._parent = parent
 
     @property
     def remaining(self) -> int:
         with self._lock:
-            return self._maximum - self._used
+            local = self._maximum - self._used
+            return min(local, self._parent.remaining) if isinstance(self._parent, RequestBudget) else local
 
     def consume(self) -> None:
         """Reserve an attempt before any network operation begins."""
         with self._lock:
             if self._used >= self._maximum:
                 raise _RequestBudgetExhausted("request budget exhausted")
+            if self._parent is not None:
+                self._parent.consume()
             self._used += 1
 
 
@@ -473,10 +477,11 @@ def screen_batch(
     if len(set(requested_keys)) != len(requested_keys):
         raise ValueError("invalid screening batch")
     messages = _screening_messages(records, config)
+    batch_budget = RequestBudget(DEFAULT_RETRY_POLICY.attempts, parent=counter)
     for attempt in range(DEFAULT_RETRY_POLICY.attempts):
         try:
             raw = client.complete_json(
-                messages, config.screening_max_tokens, counter
+                messages, config.screening_max_tokens, batch_budget
             )
             decisions = _validated_screening_response(raw, requested_keys)
             records_by_key = {record_key(record): record for record in records}
@@ -501,6 +506,6 @@ def screen_batch(
                 raise
             if attempt == DEFAULT_RETRY_POLICY.attempts - 1:
                 raise
-            if isinstance(counter, RequestBudget) and counter.remaining == 0:
+            if batch_budget.remaining == 0:
                 raise
     raise AssertionError("unreachable")
