@@ -1,8 +1,11 @@
 from pathlib import Path
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
 import os
 import re
 import shutil
 import subprocess
+from threading import Thread
 
 import pytest
 import yaml
@@ -125,14 +128,69 @@ def test_pages_deploys_current_main_and_only_public_files():
     assert {'actions/checkout@v6', 'actions/setup-python@v6', 'actions/configure-pages@v5', 'actions/upload-pages-artifact@v4', 'actions/deploy-pages@v4'} <= uses
 
 
+def test_pages_preflight_checks_only_metadata_before_a_single_deployment():
+    workflow = load('pages.yml')
+    actions = steps(workflow)
+    upload = step(workflow, 'Upload Pages artifact')
+    deployment = step(workflow, 'Deploy Pages')
+    probe = step(workflow, 'Wait for uploaded Pages artifact')
+    assert probe['env'] == {'ARTIFACT_ID': "${{ steps." + upload['id'] + ".outputs.artifact_id }}"}
+    assert actions.index(upload) < actions.index(probe) < actions.index(deployment)
+    assert not any(s.get('uses', '').startswith('actions/download-artifact@') for s in actions)
+    assert [s for s in actions if s.get('uses', '').startswith('actions/deploy-pages@')] == [deployment]
+    assert 'continue-on-error' not in deployment and 'if' not in deployment
+
+
 @pytest.fixture
-def git_publication_repo(tmp_path):
+def workflow_bash():
     git = shutil.which('git')
     if not git:
         pytest.skip('git is required for the isolated publication script test')
     bash = str(Path(git).parent.parent / 'bin' / 'bash.exe') if os.name == 'nt' else shutil.which('bash')
     if not bash or not Path(bash).exists():
         pytest.skip('bash is required for the isolated publication script test')
+    return bash
+
+
+@pytest.mark.parametrize('codes,artifact_run,expected_success', [
+    ((404, 200), 5678, True),
+    ((404, 404, 404), 5678, False),
+    ((200,), 9000, False),
+    ((403,), 5678, True),  # Anonymous metadata quota must not block the official deployment.
+])
+def test_pages_preflight_only_polls_current_artifact_before_deployment(
+        workflow_bash, tmp_path, codes, artifact_run, expected_success):
+    requests = []
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            self.send_response(codes[min(len(requests), len(codes)) - 1])
+            self.end_headers()
+            self.wfile.write(json.dumps({'id': 1234, 'name': 'github-pages', 'expired': False,
+                'workflow_run': {'id': artifact_run}}).encode())
+        def log_message(self, *_):
+            pass
+
+    with HTTPServer(('127.0.0.1', 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            script = step(load('pages.yml'), 'Wait for uploaded Pages artifact')['run']
+            env = {**os.environ, 'ARTIFACT_ID': '1234', 'GITHUB_RUN_ID': '5678',
+                'GITHUB_REPOSITORY': 'owner/repo', 'RUNNER_TEMP': tmp_path.as_posix(),
+                'GITHUB_API_URL': f'http://127.0.0.1:{server.server_port}', 'NO_PROXY': '127.0.0.1'}
+            result = subprocess.run([workflow_bash, '-eo', 'pipefail', '-c', 'sleep() { :; }\n' + script],
+                env=env, capture_output=True, timeout=12)
+        finally:
+            server.shutdown()
+            thread.join()
+    assert requests == ['/repos/owner/repo/actions/artifacts/1234'] * len(codes)
+    assert (result.returncode == 0) == expected_success, result.stderr
+
+
+@pytest.fixture
+def git_publication_repo(tmp_path, workflow_bash):
+    git = shutil.which('git')
     remote = tmp_path / 'origin.git'
     repo = tmp_path / 'repo'
     repo.mkdir()
@@ -148,7 +206,7 @@ def git_publication_repo(tmp_path):
     command('commit', '-m', 'test fixture')
     command('remote', 'add', 'origin', str(remote))
     command('push', '-u', 'origin', 'main')
-    return repo, bash, command
+    return repo, workflow_bash, command
 
 
 def run_summary_publish(repo, bash, tmp_path, outcome, validation='success'):

@@ -27,8 +27,16 @@ class ConferenceEdition:
     search_title: str = ''
 
 
-class ChangedTotalError(ValueError):
+class RestartableCatalogError(ValueError):
+    """The current checkpoint cannot safely prove this catalog is complete."""
+
+
+class ChangedTotalError(RestartableCatalogError):
     """A valid catalog changed while an old pagination checkpoint was in flight."""
+
+
+class StaleCrossrefCursorError(RestartableCatalogError):
+    """A resumed Crossref cursor ended before all reported works were read."""
 
 
 def restarted_cursor(query: str, cursor: str) -> str:
@@ -171,9 +179,11 @@ def parse_page(query: str, body: bytes, cursor: str = '*') -> ScholarlyPage:
         if type(total) is int and total >= 0 and progress['total'] is not None and progress['total'] != total:
             raise ChangedTotalError('Crossref conference catalog changed; restarting query')
         examined = progress['examined'] + page.item_count
-        if (type(total) is not int or total < 0 or examined > total
-                or (progress['total'] is not None and progress['total'] != total)
-                or (not page.item_count and examined < total)):
+        if type(total) is not int or total < 0 or examined > total:
+            raise ValueError('invalid Crossref conference totals')
+        if not page.item_count and examined < total:
+            if progress['cursor'] != '*' and page.next_cursor is None:
+                raise StaleCrossrefCursorError('Crossref cursor exhausted before catalog total; restarting query')
             raise ValueError('invalid Crossref conference totals')
         next_cursor = None
         if examined < total:

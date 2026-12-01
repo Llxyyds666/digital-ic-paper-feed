@@ -75,9 +75,35 @@ jobs:
           touch _site/.nojekyll
 
       - name: Upload Pages artifact
+        id: upload
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+
+      - name: Wait for uploaded Pages artifact
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          metadata="$RUNNER_TEMP/pages-artifact.json"
+          url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+          for delay in 0 5 15; do
+            sleep "$delay"
+            status=$(curl -sS --max-time 8 -o "$metadata" -w '%{http_code}' "$url") || status=000
+            case "$status" in
+              200)
+                jq -e --arg id "$ARTIFACT_ID" --arg run "$GITHUB_RUN_ID" \
+                  '(.id | tostring) == $id and (.workflow_run.id | tostring) == $run
+                   and .name == "github-pages" and .expired == false' "$metadata" >/dev/null
+                exit 0 ;;
+              404) continue ;;
+              *) echo "::notice::Public artifact metadata unavailable (HTTP $status); deferring to deploy-pages."
+                 exit 0 ;;
+            esac
+          done
+          echo "::error::Uploaded Pages artifact $ARTIFACT_ID is not visible for deployment."
+          exit 1
 
       - name: Deploy Pages
         id: deployment

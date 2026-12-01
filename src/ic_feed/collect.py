@@ -209,12 +209,17 @@ def _collect_scholarly(
                 return (module.parse_page(query,getattr(result,'body'),cursor) if name == 'conference'
                         else module.parse_page(getattr(result,'body')))
             page = call_with_retry(read_page,lambda error:isinstance(error,(ValueError,UnicodeError))
-                and not isinstance(error,conferences.ChangedTotalError),
+                and not isinstance(error,conferences.RestartableCatalogError),
                 policy=RetryPolicy(attempts,tuple(float(2**i) for i in range(attempts-1))),wait=time.sleep)
         except Exception as error:
-            if name == 'conference' and isinstance(error,conferences.ChangedTotalError):
+            if name == 'conference' and isinstance(error,conferences.RestartableCatalogError):
+                cursor = conferences.restarted_cursor(query,cursor)
+                # Replay only a persisted stale cursor, before consuming any of this run's budget.
+                # A second incomplete catalog is reported, never marked complete or looped over.
+                if isinstance(error,conferences.StaleCrossrefCursorError) and continuation is not None and pages_fetched == 0:
+                    continue
                 return ScholarlyHarvest(name,records,_failure(url,error),
-                    SourceContinuation(original_from_date,conferences.restarted_cursor(query,cursor)),False,pages_fetched)
+                    SourceContinuation(original_from_date,cursor),False,pages_fetched)
             return ScholarlyHarvest(
                 name,
                 records,

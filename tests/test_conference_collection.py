@@ -210,6 +210,60 @@ def test_crossref_premature_empty_resumed_page_keeps_evidence(monkeypatch):
     assert second.continuation == first.continuation
 
 
+@pytest.mark.parametrize('edition,examined,total', [
+    ('cav-i-2026', 77, 82), ('asplos-v1-2026', 19, 20),
+    ('cav-i-2026', None, 82),  # Old state files may contain just the opaque cursor.
+])
+def test_crossref_replays_stale_terminal_cursor_from_start(edition, examined, total):
+    checkpoint = 'expired' if examined is None else json.dumps({
+        'cursor': 'expired', 'examined': examined, 'total': total, 'page_size': 300})
+    continuation = SourceContinuation(date(2026, 10, 19), checkpoint)
+    calls = []
+    def fetch(url):
+        cursor = parse_qs(urlparse(url).query)['cursor'][0]
+        calls.append(cursor)
+        items = [] if cursor == 'expired' else [{}] * total
+        return HttpResult(json.dumps({'message': {'items': items, 'total-results': total}}).encode(), 200, url)
+
+    result = collect._collect_scholarly('conference', edition, date(2026, 12, 1),
+        fetch, 300, continuation, attempts=1)
+    assert calls == ['expired', '*']
+    assert result.complete and result.failure is None and result.continuation is None
+
+
+def test_crossref_stale_cursor_replay_stops_on_second_incomplete_catalog():
+    continuation = SourceContinuation(date(2026, 10, 19), json.dumps({
+        'cursor': 'expired', 'examined': 77, 'total': 82, 'page_size': 300}))
+    calls = []
+    def fetch(url):
+        cursor = parse_qs(urlparse(url).query)['cursor'][0]
+        calls.append(cursor)
+        body = crossref_body(77, 82, 'new-end') if cursor == '*' else crossref_body(0, 82, None)
+        return HttpResult(body, 200, url)
+
+    result = collect._collect_scholarly('conference', 'cav-i-2026', date(2026, 12, 1),
+        fetch, 300, continuation, attempts=1)
+    assert calls == ['expired', '*', 'new-end']
+    assert not result.complete and result.failure is not None
+    assert result.continuation.from_date == continuation.from_date
+    assert json.loads(result.continuation.cursor) == {
+        'cursor': '*', 'examined': 0, 'total': None, 'page_size': 300}
+
+
+def test_crossref_full_100_item_last_page_without_cursor_is_complete():
+    continuation = SourceContinuation(date(2026, 10, 19), json.dumps({
+        'cursor': 'final-100', 'examined': 100, 'total': 200, 'page_size': 100}))
+    calls = []
+    def fetch(url):
+        calls.append(parse_qs(urlparse(url).query)['cursor'][0])
+        return HttpResult(crossref_body(100, 200, None), 200, url)
+
+    result = collect._collect_scholarly('conference', 'cav-i-2026', date(2026, 12, 1),
+        fetch, 100, continuation, attempts=1)
+    assert calls == ['final-100']
+    assert result.complete and result.failure is None and result.continuation is None
+
+
 def test_changed_conference_total_resets_only_query_progress_without_claiming_completion(monkeypatch):
     first = collect._collect_scholarly('conference','cav-i-2026',date(2026,9,7),
         lambda url:HttpResult(crossref_body(2,5,'opaque-next'),200,url),2)
