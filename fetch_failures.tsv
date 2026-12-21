@@ -1,12 +1,2 @@
 timestamp	category	url	detail
-2026-12-21T05:27:59.920977+00:00	http	ieee:journal:0278-0070	ieee status=418
-2026-12-21T05:28:00.294283+00:00	http	ieee:journal:1063-8210	ieee status=418
-2026-12-21T05:28:00.584454+00:00	http	ieee:journal:0018-9340	ieee status=418
-2026-12-21T05:28:00.947453+00:00	http	ieee:journal:0018-9200	ieee status=418
-2026-12-21T05:28:02.889016+00:00	http	ieee:conference:2026:Design Automation Conference	ieee status=418
-2026-12-21T05:28:03.814635+00:00	http	ieee:conference:2026:International Conference on Computer-Aided Design	ieee status=418
-2026-12-21T05:28:06.828212+00:00	http	ieee:conference:2026:2026 ACM/IEEE 53rd Annual International Symposium on Computer Architecture (ISCA)	ieee status=418
-2026-12-21T05:28:07.798071+00:00	http	ieee:conference:2026:International Symposium on Microarchitecture	ieee status=418
-2026-12-21T05:28:08.166825+00:00	http	ieee:conference:2026:2026 IEEE International Symposium on High Performance Computer Architecture (HPCA)	ieee status=418
-2026-12-21T05:28:11.019362+00:00	http	ieee:conference:2026:2026 IEEE International Solid-State Circuits Conference (ISSCC)	ieee status=418
-2026-12-21T05:28:11.319286+00:00	http	ieee:conference:2026:2026 IEEE/JSAP Symposium on VLSI Technology and Circuits (VLSI Technology and Circuits)	ieee status=418
+2026-12-21T15:00:22.886842+00:00	http_403	https://dl.acm.org/action/showFeed?type=etoc&feed=rss&jc=todaes	HTTP 403
