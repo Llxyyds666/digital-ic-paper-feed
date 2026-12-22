@@ -1,3 +1,1 @@
 timestamp	category	url	detail
-2026-12-22T00:28:48.342020+00:00	http_403	https://dl.acm.org/action/showFeed?type=etoc&feed=rss&jc=todaes	HTTP 403
-2026-12-22T00:30:27.725885+00:00	timeout	https://api.datacite.org/dois?query=doi%3A10.34727%2F2026%2Fisbn.978-3-85448-093-8%2A&page%5Bsize%5D=300&page%5Bnumber%5D=1&sort=doi	timeout
