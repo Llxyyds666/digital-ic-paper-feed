@@ -1,2 +1,1 @@
 timestamp	category	url	detail
-2026-12-25T13:38:18.874117+00:00	network_error	https://api.crossref.org/works?filter=container-title%3AProceedings+of+the+63rd+ACM%2FIEEE+Design+Automation+Conference%2Cfrom-pub-date%3A2026-01-01%2Cuntil-pub-date%3A2026-12-31&rows=18&cursor=MTc5Mzk3NjMxMjAwMCwxMC4xMTQ1JTJGMzc3MDc0My4zODE1Mzk2&select=DOI%2Ctitle%2Ctype%2Cabstract%2Cauthor%2Ccontainer-title%2Cpublished-online%2Cpublished-print%2CURL	Crossref cursor exhausted before catalog total; restarting query
