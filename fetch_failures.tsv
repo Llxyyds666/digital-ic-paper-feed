@@ -1,2 +1,2 @@
 timestamp	category	url	detail
-2026-12-30T14:12:39.436469+00:00	http	ieee:journal:0018-9200	ieee status=403
+2026-12-30T23:44:32.648475+00:00	timeout	https://api.datacite.org/dois?query=doi%3A10.34727%2F2026%2Fisbn.978-3-85448-093-8%2A&page%5Bsize%5D=300&page%5Bnumber%5D=1&sort=doi	timeout
