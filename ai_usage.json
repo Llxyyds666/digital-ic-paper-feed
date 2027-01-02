@@ -460,5 +460,16 @@
     "completion_tokens": 8711,
     "total_tokens": 60828,
     "token_usage_complete": true
+  },
+  {
+    "date": "2027-01-02",
+    "candidates": 3,
+    "processed": 3,
+    "selected": 3,
+    "requests": 3,
+    "prompt_tokens": 4746,
+    "completion_tokens": 715,
+    "total_tokens": 5461,
+    "token_usage_complete": true
   }
 ]
